@@ -1,3 +1,4 @@
+
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
@@ -8,12 +9,23 @@ def execute_sql(
     timeout_ms: int | None = None,
 ) -> list[dict]:
     with engine.connect() as connection:
-        if timeout_ms is not None:
-            connection.execute(
-                text("SET statement_timeout = :timeout_ms"),
-                {"timeout_ms": timeout_ms},
+        with connection.begin():
+            # Enforce read-only mode before executing any query.
+            connection.exec_driver_sql(
+                "SET TRANSACTION READ ONLY"
             )
 
-        result = connection.execute(text(sql))
+            # Apply a transaction-local statement timeout.
+            if timeout_ms is not None:
+                connection.execute(
+                    text(
+                        "SELECT set_config("
+                        "'statement_timeout', :timeout, true"
+                        ")"
+                    ),
+                    {"timeout": f"{timeout_ms}ms"},
+                )
 
-        return [dict(row._mapping) for row in result]
+            result = connection.execute(text(sql))
+
+            return [dict(row._mapping) for row in result]

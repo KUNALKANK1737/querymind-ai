@@ -42,3 +42,17 @@ def test_reject_invalid_sql():
 def test_reject_empty_sql():
     with pytest.raises(SQLValidationError):
         validate_sql("   ")
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "WITH deleted AS (DELETE FROM customers RETURNING *) SELECT * FROM deleted",
+        "SELECT * INTO backup_customers FROM customers",
+        "SELECT nextval('customer_seq')",
+        "SELECT setval('customer_seq', 100)",
+        "SELECT pg_sleep(10)",
+    ],
+)
+def test_reject_unsafe_select_queries(sql):
+    with pytest.raises(SQLValidationError):
+        validate_sql(sql)

@@ -46,3 +46,28 @@ def test_query_timeout():
             "SELECT pg_sleep(2)",
             timeout_ms=100,
         )
+
+def test_reject_data_modification_at_database_level():
+    from sqlalchemy.exc import DBAPIError
+
+    engine = get_database_engine()
+
+    # This must fail even though execute_sql is called directly.
+    # WHERE 1=0 ensures no customer rows would be modified.
+    with pytest.raises(DBAPIError):
+        execute_sql(
+            engine,
+            "DELETE FROM customers WHERE 1=0",
+        )
+def test_reject_data_modification_at_database_level():
+    from sqlalchemy.exc import DBAPIError
+
+    engine = get_database_engine()
+
+    # This must fail even though execute_sql is called directly.
+    # WHERE 1=0 ensures no customer rows would be modified.
+    with pytest.raises(DBAPIError):
+        execute_sql(
+            engine,
+            "DELETE FROM customers WHERE 1=0",
+        )
