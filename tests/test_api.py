@@ -14,6 +14,10 @@ def test_query_endpoint():
         return_value={
             "question": "Which state has the highest number of customers?",
             "sql": "SELECT state, COUNT(*) FROM customers GROUP BY state",
+            "columns": [
+                {"name": "state", "data_type": "varchar"},
+                {"name": "count", "data_type": "bigint"},
+            ],
             "results": [
                 {"state": "Maharashtra", "count": 42},
             ],
@@ -34,7 +38,9 @@ def test_query_endpoint():
         "Which state has the highest number of customers?"
     )
     assert data["sql"]
-    assert data["results"]
+    assert data["columns"][0]["name"] == "state"
+    assert data["columns"][1]["data_type"] == "bigint"
+    assert data["results"][0]["state"] == "Maharashtra"
 
 
 def test_query_endpoint_returns_400_for_invalid_sql():

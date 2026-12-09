@@ -1,3 +1,4 @@
+
 import pytest
 from sqlalchemy.exc import DBAPIError
 
@@ -16,7 +17,10 @@ def test_execute_sql():
         """,
     )
 
-    assert result == [{"customer_count": 100}]
+    assert result["rows"] == [{"customer_count": 100}]
+
+    assert result["columns"][0]["name"] == "customer_count"
+    assert result["columns"][0]["data_type"] != "unknown"
 
 
 def test_execute_analytics_query():
@@ -32,9 +36,17 @@ def test_execute_analytics_query():
         """,
     )
 
-    assert len(result) > 0
-    assert "state" in result[0]
-    assert "customer_count" in result[0]
+    assert len(result["rows"]) > 0
+
+    column_names = [
+        column["name"] for column in result["columns"]
+    ]
+
+    assert "state" in column_names
+    assert "customer_count" in column_names
+
+    assert "state" in result["rows"][0]
+    assert "customer_count" in result["rows"][0]
 
 
 def test_query_timeout():
@@ -47,25 +59,10 @@ def test_query_timeout():
             timeout_ms=100,
         )
 
-def test_reject_data_modification_at_database_level():
-    from sqlalchemy.exc import DBAPIError
 
+def test_reject_data_modification_at_database_level():
     engine = get_database_engine()
 
-    # This must fail even though execute_sql is called directly.
-    # WHERE 1=0 ensures no customer rows would be modified.
-    with pytest.raises(DBAPIError):
-        execute_sql(
-            engine,
-            "DELETE FROM customers WHERE 1=0",
-        )
-def test_reject_data_modification_at_database_level():
-    from sqlalchemy.exc import DBAPIError
-
-    engine = get_database_engine()
-
-    # This must fail even though execute_sql is called directly.
-    # WHERE 1=0 ensures no customer rows would be modified.
     with pytest.raises(DBAPIError):
         execute_sql(
             engine,

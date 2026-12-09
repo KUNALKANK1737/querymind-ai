@@ -1,4 +1,3 @@
-
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.db.session import get_database_engine
@@ -24,7 +23,7 @@ def run_query(question: str) -> dict:
 
     for attempt in range(MAX_CORRECTION_ATTEMPTS + 1):
         try:
-            results = execute_safe_sql(
+            result = execute_safe_sql(
                 engine=engine,
                 sql=sql,
             )
@@ -32,7 +31,8 @@ def run_query(question: str) -> dict:
             return {
                 "question": question,
                 "sql": sql,
-                "results": results,
+                "columns": result["columns"],
+                "results": result["rows"],
             }
 
         except (SQLValidationError, SQLAlchemyError) as exc:

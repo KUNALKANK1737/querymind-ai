@@ -19,6 +19,7 @@ def test_run_query_end_to_end():
     )
     assert response["sql"]
     assert "SELECT" in response["sql"].upper()
+    assert response["columns"]
     assert response["results"]
     assert "state" in response["results"][0]
 
@@ -27,6 +28,16 @@ def test_run_query_self_corrects_failed_sql():
     corrected_sql = (
         "SELECT state, COUNT(*) FROM customers GROUP BY state"
     )
+
+    mock_result = {
+        "columns": [
+            {"name": "state", "data_type": "varchar"},
+            {"name": "count", "data_type": "bigint"},
+        ],
+        "rows": [
+            {"state": "Maharashtra", "count": 42},
+        ],
+    }
 
     with (
         patch(
@@ -51,7 +62,7 @@ def test_run_query_self_corrects_failed_sql():
                 SQLValidationError(
                     "Column invalid_column does not exist."
                 ),
-                [{"state": "Maharashtra", "count": 42}],
+                mock_result,
             ],
         ),
     ):
@@ -60,9 +71,8 @@ def test_run_query_self_corrects_failed_sql():
         )
 
     assert result["sql"] == corrected_sql
-    assert result["results"] == [
-        {"state": "Maharashtra", "count": 42}
-    ]
+    assert result["columns"] == mock_result["columns"]
+    assert result["results"] == mock_result["rows"]
 
 
 def test_run_query_stops_after_max_correction_attempts():

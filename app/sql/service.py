@@ -1,3 +1,4 @@
+
 from sqlalchemy.engine import Engine
 
 from app.sql.executor import execute_sql
@@ -10,9 +11,12 @@ def execute_safe_sql(
     engine: Engine,
     sql: str,
     max_rows: int = DEFAULT_MAX_ROWS,
-) -> list[dict]:
+) -> dict:
     validated_sql = validate_sql(sql)
 
-    results = execute_sql(engine, validated_sql)
+    result = execute_sql(engine, validated_sql)
 
-    return results[:max_rows]
+    return {
+        "columns": result["columns"],
+        "rows": result["rows"][:max_rows],
+    }
