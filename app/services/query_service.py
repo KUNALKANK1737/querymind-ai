@@ -10,7 +10,11 @@ from app.sql.validator import SQLValidationError
 MAX_CORRECTION_ATTEMPTS = 2
 
 
-def run_query(question: str) -> dict:
+def run_query(
+    question: str,
+    page: int = 1,
+    page_size: int = 10,
+) -> dict:
     engine = get_database_engine()
     schema = introspect_database(engine)
     client = OllamaClient()
@@ -26,6 +30,8 @@ def run_query(question: str) -> dict:
             result = execute_safe_sql(
                 engine=engine,
                 sql=sql,
+                page=page,
+                page_size=page_size,
             )
 
             return {
@@ -33,6 +39,7 @@ def run_query(question: str) -> dict:
                 "sql": sql,
                 "columns": result["columns"],
                 "results": result["rows"],
+                "pagination": result["pagination"],
             }
 
         except (SQLValidationError, SQLAlchemyError) as exc:

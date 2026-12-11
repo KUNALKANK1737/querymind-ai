@@ -14,7 +14,11 @@ router = APIRouter(prefix="/api/v1", tags=["query"])
 )
 def query(request: QueryRequest) -> QueryResponse:
     try:
-        result = run_query(request.question)
+        result = run_query(
+            question=request.question,
+            page=request.page,
+            page_size=request.page_size,
+        )
     except SQLValidationError as exc:
         raise HTTPException(
             status_code=400,

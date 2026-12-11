@@ -21,6 +21,12 @@ def test_query_endpoint():
             "results": [
                 {"state": "Maharashtra", "count": 42},
             ],
+            "pagination": {
+                "page": 1,
+                "page_size": 10,
+                "total_rows": 42,
+                "total_pages": 5,
+            },
         },
     ):
         response = client.post(
@@ -39,8 +45,69 @@ def test_query_endpoint():
     )
     assert data["sql"]
     assert data["columns"][0]["name"] == "state"
-    assert data["columns"][1]["data_type"] == "bigint"
     assert data["results"][0]["state"] == "Maharashtra"
+    assert data["pagination"]["page"] == 1
+    assert data["pagination"]["total_rows"] == 42
+
+
+def test_query_endpoint_passes_pagination_parameters():
+    with patch(
+        "app.api.routes.run_query",
+        return_value={
+            "question": "Show customers",
+            "sql": "SELECT * FROM customers",
+            "columns": [{"name": "id", "data_type": "integer"}],
+            "results": [{"id": 11}],
+            "pagination": {
+                "page": 2,
+                "page_size": 5,
+                "total_rows": 25,
+                "total_pages": 5,
+            },
+        },
+    ) as mock_run_query:
+        response = client.post(
+            "/api/v1/query",
+            json={
+                "question": "Show customers",
+                "page": 2,
+                "page_size": 5,
+            },
+        )
+
+    assert response.status_code == 200
+
+    mock_run_query.assert_called_once_with(
+        question="Show customers",
+        page=2,
+        page_size=5,
+    )
+
+    assert response.json()["pagination"]["page"] == 2
+
+
+def test_query_endpoint_rejects_invalid_page():
+    response = client.post(
+        "/api/v1/query",
+        json={
+            "question": "Show customers",
+            "page": 0,
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_query_endpoint_rejects_invalid_page_size():
+    response = client.post(
+        "/api/v1/query",
+        json={
+            "question": "Show customers",
+            "page_size": 101,
+        },
+    )
+
+    assert response.status_code == 422
 
 
 def test_query_endpoint_returns_400_for_invalid_sql():

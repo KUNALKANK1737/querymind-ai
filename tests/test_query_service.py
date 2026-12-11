@@ -8,7 +8,6 @@ from app.services.query_service import (
 )
 from app.sql.validator import SQLValidationError
 
-
 def test_run_query_end_to_end():
     response = run_query(
         "Which state has the highest number of customers?"
@@ -21,8 +20,55 @@ def test_run_query_end_to_end():
     assert "SELECT" in response["sql"].upper()
     assert response["columns"]
     assert response["results"]
+    assert response["pagination"]["page"] == 1
+    assert response["pagination"]["page_size"] == 10
     assert "state" in response["results"][0]
 
+def test_run_query_passes_pagination_parameters():
+    mock_result = {
+        "columns": [{"name": "id", "data_type": "integer"}],
+        "rows": [{"id": 11}],
+        "pagination": {
+            "page": 2,
+            "page_size": 5,
+            "total_rows": 25,
+            "total_pages": 5,
+        },
+    }
+
+    with (
+        patch(
+            "app.services.query_service.get_database_engine",
+            return_value=Mock(),
+        ),
+        patch(
+            "app.services.query_service.introspect_database",
+            return_value=Mock(),
+        ),
+        patch(
+            "app.services.query_service.generate_sql",
+            return_value="SELECT id FROM customers",
+        ),
+        patch(
+            "app.services.query_service.execute_safe_sql",
+            return_value=mock_result,
+        ) as mock_execute,
+    ):
+        result = run_query(
+            "Show customers",
+            page=2,
+            page_size=5,
+        )
+
+    mock_execute.assert_called_once_with(
+        engine=mock_execute.call_args.kwargs["engine"],
+        sql="SELECT id FROM customers",
+        page=2,
+        page_size=5,
+    )
+
+    assert result["pagination"] == mock_result["pagination"]
+    assert result["results"] == mock_result["rows"]
 
 def test_run_query_self_corrects_failed_sql():
     corrected_sql = (
@@ -37,6 +83,12 @@ def test_run_query_self_corrects_failed_sql():
         "rows": [
             {"state": "Maharashtra", "count": 42},
         ],
+        "pagination": {
+            "page": 1,
+            "page_size": 10,
+            "total_rows": 1,
+            "total_pages": 1,
+        },
     }
 
     with (
@@ -73,7 +125,7 @@ def test_run_query_self_corrects_failed_sql():
     assert result["sql"] == corrected_sql
     assert result["columns"] == mock_result["columns"]
     assert result["results"] == mock_result["rows"]
-
+    assert result["pagination"] == mock_result["pagination"]
 
 def test_run_query_stops_after_max_correction_attempts():
     with (
@@ -105,7 +157,6 @@ def test_run_query_stops_after_max_correction_attempts():
 
     assert mock_execute.call_count == MAX_CORRECTION_ATTEMPTS + 1
     assert mock_correct.call_count == MAX_CORRECTION_ATTEMPTS
-
 
 def test_run_query_does_not_retry_unexpected_errors():
     with (

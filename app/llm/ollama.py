@@ -18,7 +18,7 @@ class OllamaClient:
                 "prompt": prompt,
                 "stream": False,
             },
-            timeout=120.0,
+            timeout=300.0,
         )
 
         response.raise_for_status()
