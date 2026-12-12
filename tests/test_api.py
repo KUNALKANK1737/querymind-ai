@@ -1,9 +1,13 @@
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
-
+from app.llm.ollama import OllamaError
 from app.main import app
 from app.sql.validator import SQLValidationError
+from app.sql.executor import (
+    DatabaseUnavailableError,
+    QueryTimeoutError,
+)
 
 client = TestClient(app)
 
@@ -127,3 +131,49 @@ def test_query_endpoint_returns_400_for_invalid_sql():
     data = response.json()
 
     assert data["detail"] == "Only SELECT queries are allowed."
+
+
+def test_query_endpoint_returns_503_when_ollama_unavailable():
+    with patch(
+        "app.api.routes.run_query",
+        side_effect=OllamaError("Connection refused"),
+    ):
+        response = client.post(
+            "/api/v1/query",
+            json={"question": "Show customers"},
+        )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == (
+        "The SQL generation service is currently unavailable."
+    )
+def test_query_endpoint_returns_503_when_database_unavailable():
+    with patch(
+        "app.api.routes.run_query",
+        side_effect=DatabaseUnavailableError("Connection failed"),
+    ):
+        response = client.post(
+            "/api/v1/query",
+            json={"question": "Show customers"},
+        )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == (
+        "The database is currently unavailable."
+    )
+
+
+def test_query_endpoint_returns_504_when_query_times_out():
+    with patch(
+        "app.api.routes.run_query",
+        side_effect=QueryTimeoutError("Query timed out"),
+    ):
+        response = client.post(
+            "/api/v1/query",
+            json={"question": "Show customers"},
+        )
+
+    assert response.status_code == 504
+    assert response.json()["detail"] == (
+        "The database query exceeded its allowed execution time."
+    )

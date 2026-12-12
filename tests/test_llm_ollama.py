@@ -1,7 +1,10 @@
-
+import httpx
+import pytest
 from unittest.mock import Mock, patch
 
-from app.llm.ollama import OllamaClient
+from app.llm.ollama import OllamaClient, OllamaError
+
+
 
 
 def test_ollama_generate():
@@ -31,3 +34,22 @@ def test_ollama_generate():
     )
 
     mock_response.raise_for_status.assert_called_once()
+
+
+def test_ollama_connection_error():
+    with patch(
+        "app.llm.ollama.httpx.post",
+        side_effect=httpx.ConnectError("Connection refused"),
+    ):
+        with pytest.raises(OllamaError):
+            OllamaClient().generate("Test prompt")
+
+
+def test_ollama_timeout():
+    with patch(
+        "app.llm.ollama.httpx.post",
+        side_effect=httpx.TimeoutException("Request timed out"),
+    ):
+        with pytest.raises(OllamaError):
+            OllamaClient().generate("Test prompt")
+

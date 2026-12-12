@@ -3,7 +3,16 @@ import pytest
 from sqlalchemy.exc import DBAPIError
 
 from app.db.session import get_database_engine
-from app.sql.executor import execute_sql
+from app.sql.executor import QueryTimeoutError, execute_sql
+from unittest.mock import Mock
+
+from sqlalchemy.exc import DBAPIError, OperationalError
+
+from app.sql.executor import (
+    DatabaseUnavailableError,
+    QueryTimeoutError,
+    execute_sql,
+)
 
 
 def test_execute_sql():
@@ -52,13 +61,12 @@ def test_execute_analytics_query():
 def test_query_timeout():
     engine = get_database_engine()
 
-    with pytest.raises(DBAPIError):
+    with pytest.raises(QueryTimeoutError):
         execute_sql(
             engine,
             "SELECT pg_sleep(2)",
             timeout_ms=100,
         )
-
 
 def test_reject_data_modification_at_database_level():
     engine = get_database_engine()
@@ -68,3 +76,17 @@ def test_reject_data_modification_at_database_level():
             engine,
             "DELETE FROM customers WHERE 1=0",
         )
+
+
+def test_database_connection_error():
+    engine = Mock()
+
+    engine.connect.side_effect = OperationalError(
+        "SELECT 1",
+        {},
+        Exception("connection failed"),
+        connection_invalidated=True,
+    )
+
+    with pytest.raises(DatabaseUnavailableError):
+        execute_sql(engine, "SELECT 1")

@@ -1,9 +1,10 @@
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from app.db.session import get_database_engine
 from app.llm.ollama import OllamaClient
 from app.llm.service import correct_sql, generate_sql
 from app.schema.introspector import introspect_database
+from app.sql.executor import DatabaseUnavailableError
 from app.sql.service import execute_safe_sql
 from app.sql.validator import SQLValidationError
 
@@ -16,7 +17,23 @@ def run_query(
     page_size: int = 10,
 ) -> dict:
     engine = get_database_engine()
-    schema = introspect_database(engine)
+
+    try:
+        schema = introspect_database(engine)
+    except DBAPIError as exc:
+        original_error = exc.orig
+        sqlstate = getattr(original_error, "sqlstate", None)
+
+        if exc.connection_invalidated or (
+            isinstance(sqlstate, str) and sqlstate.startswith("08")
+        ):
+            raise DatabaseUnavailableError(
+                "Database connection is unavailable."
+            ) from exc
+
+        raise
+
+    client = OllamaClient()
     client = OllamaClient()
 
     sql = generate_sql(

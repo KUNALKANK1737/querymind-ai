@@ -1,4 +1,9 @@
+
 import httpx
+
+
+class OllamaError(RuntimeError):
+    """Raised when the Ollama service fails."""
 
 
 class OllamaClient:
@@ -11,18 +16,36 @@ class OllamaClient:
         self.model = model
 
     def generate(self, prompt: str) -> str:
-        response = httpx.post(
-            f"{self.base_url}/api/generate",
-            json={
-                "model": self.model,
-                "prompt": prompt,
-                "stream": False,
-            },
-            timeout=300.0,
-        )
+        try:
+            response = httpx.post(
+                f"{self.base_url}/api/generate",
+                json={
+                    "model": self.model,
+                    "prompt": prompt,
+                    "stream": False,
+                },
+                timeout=300.0,
+            )
 
-        response.raise_for_status()
+            response.raise_for_status()
+            data = response.json()
+            generated_text = data["response"].strip()
 
-        data = response.json()
+            if not generated_text:
+                raise OllamaError(
+                    "Ollama returned an empty response."
+                )
 
-        return data["response"].strip()
+            return generated_text
+
+        except OllamaError:
+            raise
+
+        except (
+            httpx.HTTPError,
+            KeyError,
+            ValueError,
+        ) as exc:
+            raise OllamaError(
+                "Failed to generate a response from Ollama."
+            ) from exc
