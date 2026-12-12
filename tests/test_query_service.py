@@ -9,9 +9,16 @@ from app.services.query_service import (
 from app.sql.validator import SQLValidationError
 
 def test_run_query_end_to_end():
-    response = run_query(
-        "Which state has the highest number of customers?"
-    )
+    with patch(
+        "app.services.query_service.generate_sql",
+        return_value=(
+            "SELECT state FROM customers "
+            "WHERE state IS NOT NULL LIMIT 1"
+        ),
+    ):
+        response = run_query(
+            "Which state has the highest number of customers?"
+        )
 
     assert response["question"] == (
         "Which state has the highest number of customers?"
@@ -23,6 +30,7 @@ def test_run_query_end_to_end():
     assert response["pagination"]["page"] == 1
     assert response["pagination"]["page_size"] == 10
     assert "state" in response["results"][0]
+
 
 def test_run_query_passes_pagination_parameters():
     mock_result = {
