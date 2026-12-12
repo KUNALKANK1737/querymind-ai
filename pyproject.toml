@@ -36,3 +36,9 @@ line-length = 88
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "SIM"]
 ignore = ["SIM117"]
+
+[tool.pytest.ini_options]
+addopts = "-m 'not integration'"
+markers = [
+    "integration: tests requiring live Ollama and PostgreSQL services",
+]
