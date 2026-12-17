@@ -1,4 +1,3 @@
-
 import sqlglot
 from sqlglot import exp
 
@@ -30,22 +29,30 @@ def validate_sql(sql: str) -> str:
 
     try:
         statements = sqlglot.parse(sql, read="postgres")
+
     except sqlglot.errors.ParseError as exc:
-        raise SQLValidationError("Invalid SQL syntax.") from exc
+        raise SQLValidationError(
+            f"Invalid SQL syntax: {str(exc)[:500]}"
+        ) from exc
 
     if len(statements) != 1:
-        raise SQLValidationError("Only one SQL statement is allowed.")
+        raise SQLValidationError(
+            "Only one SQL statement is allowed."
+        )
 
     statement = statements[0]
 
     if not isinstance(statement, exp.Select):
-        raise SQLValidationError("Only SELECT queries are allowed.")
+        raise SQLValidationError(
+            "Only SELECT queries are allowed."
+        )
 
     for node in statement.walk():
 
         if isinstance(node, UNSAFE_EXPRESSIONS):
             raise SQLValidationError(
-                f"Unsafe SQL operation detected: {type(node).__name__}."
+                f"Unsafe SQL operation detected: "
+                f"{type(node).__name__}."
             )
 
         if isinstance(node, exp.Anonymous):

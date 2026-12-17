@@ -5,12 +5,15 @@ from unittest.mock import Mock, patch
 from app.llm.ollama import OllamaClient, OllamaError
 
 
-
-
 def test_ollama_generate():
     mock_response = Mock()
     mock_response.json.return_value = {
-        "response": "SUCCESS"
+        "response": "SUCCESS",
+        "load_duration": 1000000,
+        "prompt_eval_duration": 2000000,
+        "eval_duration": 3000000,
+        "prompt_eval_count": 10,
+        "eval_count": 2,
     }
 
     with patch(
@@ -29,6 +32,11 @@ def test_ollama_generate():
             "model": "qwen2.5:3b",
             "prompt": "Return only the word: SUCCESS",
             "stream": False,
+            "keep_alive": "30m",
+            "options": {
+                "temperature": 0,
+                "num_predict": 256,
+            },
         },
         timeout=300.0,
     )
@@ -52,4 +60,3 @@ def test_ollama_timeout():
     ):
         with pytest.raises(OllamaError):
             OllamaClient().generate("Test prompt")
-

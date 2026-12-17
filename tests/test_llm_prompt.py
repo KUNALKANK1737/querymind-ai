@@ -13,8 +13,9 @@ def test_build_sql_generation_prompt():
     )
 
     assert "Which state has the highest number of customers?" in prompt
-    assert "Table: customers" in prompt
+    assert "customers(" in prompt
     assert "customer_id" in prompt
-    assert "Table: orders" in prompt
-    assert "Foreign key:" in prompt
+    assert "orders(" in prompt
+    assert "FK " in prompt
     assert "SELECT" in prompt
+    assert "Return only SQL" in prompt

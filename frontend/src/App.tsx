@@ -11,8 +11,6 @@ import {
   LayoutDashboard,
   Play,
   Plus,
-  Search,
-  Send,
   Settings,
   Sparkles,
   Zap,
@@ -23,11 +21,21 @@ type Column = {
   data_type: string;
 };
 
+type Pagination = {
+  page: number;
+  page_size: number;
+  total_rows: number;
+  total_pages: number;
+};
+
 function App() {
   const [question, setQuestion] = useState("");
   const [sql, setSql] = useState("");
   const [results, setResults] = useState<Record<string, unknown>[]>([]);
   const [columns, setColumns] = useState<Column[]>([]);
+  const [pagination, setPagination] = useState<Pagination | null>(null);
+  const [responseTime, setResponseTime] = useState<number | null>(null);
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -43,7 +51,11 @@ function App() {
     setSql("");
     setResults([]);
     setColumns([]);
+    setPagination(null);
+    setResponseTime(null);
     setCopied(false);
+
+    const startTime = performance.now();
 
     try {
       const response = await fetch(
@@ -64,14 +76,17 @@ function App() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(
-          data.detail || data.error || "Query failed."
-        );
+        throw new Error(data.detail || data.error || "Query failed.");
       }
+
+      setResponseTime(
+        Math.round(performance.now() - startTime)
+      );
 
       setSql(data.sql);
       setResults(data.results);
       setColumns(data.columns);
+      setPagination(data.pagination);
     } catch (err) {
       setError(
         err instanceof Error
@@ -89,6 +104,7 @@ function App() {
     try {
       await navigator.clipboard.writeText(sql);
       setCopied(true);
+
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
       setError("Unable to copy SQL. Please copy it manually.");
@@ -100,9 +116,71 @@ function App() {
     setSql("");
     setResults([]);
     setColumns([]);
+    setPagination(null);
+    setResponseTime(null);
     setError("");
     setCopied(false);
   };
+
+  // PostgreSQL numeric data types
+  const numericTypes = [
+    "int2",
+    "int4",
+    "int8",
+    "smallint",
+    "integer",
+    "bigint",
+    "serial",
+    "bigserial",
+    "numeric",
+    "decimal",
+    "real",
+    "float4",
+    "float8",
+    "double precision",
+    "money",
+  ];
+
+  const numericColumns = columns.filter((column) => {
+    const dataType = column.data_type.toLowerCase().trim();
+
+    return numericTypes.some(
+      (type) => dataType === type || dataType.startsWith(`${type}(`)
+    );
+  });
+
+  const analytics = [
+    {
+      label: "Total Rows",
+      value:
+        pagination !== null
+          ? pagination.total_rows.toLocaleString()
+          : "—",
+      description: "Matching database records",
+      icon: Activity,
+    },
+    {
+      label: "Response Time",
+      value:
+        responseTime !== null
+          ? `${responseTime.toLocaleString()} ms`
+          : "—",
+      description: "API response duration",
+      icon: Zap,
+    },
+    {
+      label: "Columns Analyzed",
+      value: columns.length.toString(),
+      description: "Returned data fields",
+      icon: Database,
+    },
+    {
+      label: "Numeric Fields",
+      value: numericColumns.length.toString(),
+      description: "Numeric columns detected",
+      icon: BrainCircuit,
+    },
+  ];
 
   return (
     <div className="min-h-screen bg-[#080b14] text-slate-100">
@@ -117,6 +195,7 @@ function App() {
             <h1 className="text-lg font-bold">
               QueryMind<span className="text-violet-400">.</span>
             </h1>
+
             <p className="text-[10px] uppercase tracking-[0.2em] text-slate-500">
               AI Analytics
             </p>
@@ -175,21 +254,19 @@ function App() {
 
       {/* Main area */}
       <main className="lg:ml-64">
+        {/* Header */}
         <header className="flex h-[76px] items-center justify-between border-b border-white/[0.07] px-5 sm:px-9">
           <div>
             <p className="text-xs text-slate-500">
               Workspace / Overview
             </p>
+
             <h2 className="mt-1 text-sm font-semibold">
               Dashboard
             </h2>
           </div>
 
           <div className="flex items-center gap-4">
-            <button className="hidden items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-400 sm:flex">
-              <Search size={14} /> Search
-            </button>
-
             <div className="flex h-9 w-9 items-center justify-center rounded-full border border-violet-400/30 bg-violet-500/15 text-sm font-bold text-violet-300">
               Q
             </div>
@@ -197,6 +274,7 @@ function App() {
         </header>
 
         <section className="p-6 sm:p-9">
+          {/* Welcome */}
           <div className="mb-3 flex items-center gap-2 text-xs text-violet-300">
             <Sparkles size={15} /> YOUR INTELLIGENT DATA WORKSPACE
           </div>
@@ -210,34 +288,9 @@ function App() {
             Turn questions into insights. Let your data speak.
           </p>
 
-          {/* Analytics cards */}
+          {/* Dynamic Analytics Cards */}
           <div className="mt-9 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {[
-              {
-                label: "Total Queries",
-                value: "—",
-                change: "Coming soon",
-                icon: Activity,
-              },
-              {
-                label: "Avg. Response Time",
-                value: "—",
-                change: "Coming soon",
-                icon: Zap,
-              },
-              {
-                label: "Rows Analyzed",
-                value: "—",
-                change: "Coming soon",
-                icon: Database,
-              },
-              {
-                label: "AI Accuracy",
-                value: "—",
-                change: "Coming soon",
-                icon: BrainCircuit,
-              },
-            ].map((stat) => {
+            {analytics.map((stat) => {
               const Icon = stat.icon;
 
               return (
@@ -255,14 +308,14 @@ function App() {
                     </div>
                   </div>
 
-                  <div className="mt-5 flex items-end justify-between">
+                  <div className="mt-5">
                     <h3 className="text-2xl font-semibold tracking-tight">
                       {stat.value}
                     </h3>
 
-                    <span className="text-xs font-medium text-slate-500">
-                      {stat.change}
-                    </span>
+                    <p className="mt-2 text-xs text-slate-500">
+                      {stat.description}
+                    </p>
                   </div>
                 </div>
               );
@@ -286,6 +339,7 @@ function App() {
               <div className="rounded-2xl border border-white/[0.07] bg-[#101522] p-5">
                 <div className="mb-4 flex items-center gap-2">
                   <Sparkles size={17} className="text-violet-400" />
+
                   <h3 className="text-sm font-semibold">
                     Ask your database
                   </h3>
@@ -342,6 +396,7 @@ function App() {
                 <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-4">
                   <div className="flex items-center gap-2">
                     <Code size={17} className="text-violet-400" />
+
                     <h3 className="text-sm font-semibold">
                       SQL Preview
                     </h3>
@@ -413,9 +468,9 @@ function App() {
                 </p>
               </div>
 
-              {results.length > 0 && (
+              {pagination && (
                 <span className="rounded-lg border border-violet-400/20 bg-violet-500/10 px-3 py-2 text-xs text-violet-300">
-                  {results.length} rows returned
+                  {pagination.total_rows} total records
                 </span>
               )}
             </div>
@@ -456,6 +511,7 @@ function App() {
                             title={column.data_type}
                           >
                             <div>{column.name}</div>
+
                             <div className="mt-1 text-[9px] font-normal normal-case tracking-normal text-slate-600">
                               {column.data_type}
                             </div>
@@ -488,8 +544,20 @@ function App() {
                 </div>
               )}
             </div>
-          </div>
 
+            {/* Pagination Information */}
+            {pagination && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                <span>
+                  Page {pagination.page} of {pagination.total_pages}
+                </span>
+
+                <span>
+                  Showing {results.length} of {pagination.total_rows} records
+                </span>
+              </div>
+            )}
+          </div>
         </section>
       </main>
     </div>
