@@ -5,6 +5,7 @@ import {
   BrainCircuit,
   Code,
   Copy,
+  Download,
   Database,
   History,
   LayoutDashboard,
@@ -127,6 +128,38 @@ function App() {
     } catch {
       setError("Unable to copy SQL. Please copy it manually.");
     }
+  };
+
+  const exportCSV = () => {
+    if (columns.length === 0 || results.length === 0) return;
+
+    const escapeCSV = (value: unknown) => {
+      if (value === null || value === undefined) return "";
+
+      const text = String(value);
+      return /[",\r\n]/.test(text)
+        ? `"${text.replace(/"/g, '""')}"`
+        : text;
+    };
+
+    const headers = columns.map((column) => escapeCSV(column.name));
+    const rows = results.map((row) =>
+      columns.map((column) => escapeCSV(row[column.name])).join(",")
+    );
+    const csv = [headers.join(","), ...rows].join("\r\n");
+    const blob = new Blob(["\uFEFF", csv], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const timestamp = new Date().toISOString().slice(0, 10);
+
+    link.href = url;
+    link.download = `querymind-results-${timestamp}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const resetQuery = () => {
@@ -781,11 +814,23 @@ function App() {
                 </p>
               </div>
 
-              {pagination && (
-                <span className="rounded-lg border border-violet-400/20 bg-violet-500/10 px-3 py-2 text-xs text-violet-300">
-                  {pagination.total_rows} total records
-                </span>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {pagination && (
+                  <span className="rounded-lg border border-violet-400/20 bg-violet-500/10 px-3 py-2 text-xs text-violet-300">
+                    {pagination.total_rows} total records
+                  </span>
+                )}
+
+                <button
+                  onClick={exportCSV}
+                  disabled={loading || results.length === 0 || columns.length === 0}
+                  className="flex items-center gap-2 rounded-lg border border-emerald-400/20 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+                  title="Download the currently displayed query results as CSV"
+                >
+                  <Download size={14} />
+                  Export CSV
+                </button>
+              </div>
             </div>
 
             <div className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#101522]">
