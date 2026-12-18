@@ -1,5 +1,4 @@
-
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import {
   Activity,
@@ -14,7 +13,24 @@ import {
   Settings,
   Sparkles,
   Zap,
+  BarChart3,
 } from "lucide-react";
+
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 
 type Column = {
   name: string;
@@ -28,6 +44,8 @@ type Pagination = {
   total_pages: number;
 };
 
+type ChartType = "auto" | "bar" | "line" | "pie";
+
 function App() {
   const [question, setQuestion] = useState("");
   const [sql, setSql] = useState("");
@@ -39,6 +57,7 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [chartType, setChartType] = useState<ChartType>("auto");
 
   const runQuery = async () => {
     if (!question.trim()) {
@@ -54,6 +73,7 @@ function App() {
     setPagination(null);
     setResponseTime(null);
     setCopied(false);
+    setChartType("auto");
 
     const startTime = performance.now();
 
@@ -79,9 +99,7 @@ function App() {
         throw new Error(data.detail || data.error || "Query failed.");
       }
 
-      setResponseTime(
-        Math.round(performance.now() - startTime)
-      );
+      setResponseTime(Math.round(performance.now() - startTime));
 
       setSql(data.sql);
       setResults(data.results);
@@ -120,9 +138,9 @@ function App() {
     setResponseTime(null);
     setError("");
     setCopied(false);
+    setChartType("auto");
   };
 
-  // PostgreSQL numeric data types
   const numericTypes = [
     "int2",
     "int4",
@@ -145,9 +163,87 @@ function App() {
     const dataType = column.data_type.toLowerCase().trim();
 
     return numericTypes.some(
-      (type) => dataType === type || dataType.startsWith(`${type}(`)
+      (type) =>
+        dataType === type ||
+        dataType.startsWith(`${type}(`)
     );
   });
+
+  // Identify category and numeric columns for chart generation.
+  const categoryColumns = columns.filter(
+    (column) => !numericColumns.some(
+      (numericColumn) => numericColumn.name === column.name
+    )
+  );
+
+  const chartData = useMemo(() => {
+    return results.map((row) => {
+      const formattedRow: Record<string, string | number> = {};
+
+      columns.forEach((column) => {
+        const value = row[column.name];
+
+        if (numericColumns.some(
+          (numericColumn) => numericColumn.name === column.name
+        )) {
+          const parsedValue = Number(value);
+
+          formattedRow[column.name] =
+            value === null || value === undefined || value === ""
+              ? 0
+              : Number.isFinite(parsedValue)
+                ? parsedValue
+                : 0;
+        } else {
+          formattedRow[column.name] =
+            value === null || value === undefined
+              ? "NULL"
+              : String(value);
+        }
+      });
+
+      return formattedRow;
+    });
+  }, [results, columns, numericColumns]);
+
+  const isDateColumn = (name: string) => {
+    const column = columns.find((item) => item.name === name);
+
+    return (
+      column?.data_type.toLowerCase().includes("date") ||
+      column?.data_type.toLowerCase().includes("time") ||
+      /date|time|month|year/i.test(name)
+    );
+  };
+
+  const categoryColumn = categoryColumns[0]?.name;
+  const valueColumn = numericColumns[0]?.name;
+
+  const automaticChartType: ChartType = useMemo(() => {
+    if (!categoryColumn || !valueColumn || chartData.length === 0) {
+      return "auto";
+    }
+
+    if (isDateColumn(categoryColumn)) {
+      return "line";
+    }
+
+    const uniqueCategories = new Set(
+      chartData.map((row) => row[categoryColumn])
+    ).size;
+
+    if (uniqueCategories >= 2 && uniqueCategories <= 5) {
+      return "pie";
+    }
+
+    return "bar";
+  }, [categoryColumn, valueColumn, chartData]);
+
+  const activeChartType =
+    chartType === "auto" ? automaticChartType : chartType;
+
+  const chartAvailable =
+    Boolean(categoryColumn && valueColumn && chartData.length > 0);
 
   const analytics = [
     {
@@ -181,6 +277,20 @@ function App() {
       icon: BrainCircuit,
     },
   ];
+
+  const chartColors = [
+    "#8b5cf6",
+    "#06b6d4",
+    "#10b981",
+    "#f59e0b",
+    "#ec4899",
+    "#6366f1",
+    "#14b8a6",
+    "#f97316",
+  ];
+
+  const chartSelectClass =
+    "rounded-lg border border-white/10 bg-[#080b14] px-3 py-2 text-xs text-slate-300 outline-none focus:border-violet-500";
 
   return (
     <div className="min-h-screen bg-[#080b14] text-slate-100">
@@ -254,7 +364,6 @@ function App() {
 
       {/* Main area */}
       <main className="lg:ml-64">
-        {/* Header */}
         <header className="flex h-[76px] items-center justify-between border-b border-white/[0.07] px-5 sm:px-9">
           <div>
             <p className="text-xs text-slate-500">
@@ -274,7 +383,6 @@ function App() {
         </header>
 
         <section className="p-6 sm:p-9">
-          {/* Welcome */}
           <div className="mb-3 flex items-center gap-2 text-xs text-violet-300">
             <Sparkles size={15} /> YOUR INTELLIGENT DATA WORKSPACE
           </div>
@@ -288,7 +396,7 @@ function App() {
             Turn questions into insights. Let your data speak.
           </p>
 
-          {/* Dynamic Analytics Cards */}
+          {/* Analytics Cards */}
           <div className="mt-9 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {analytics.map((stat) => {
               const Icon = stat.icon;
@@ -322,7 +430,7 @@ function App() {
             })}
           </div>
 
-          {/* SQL Query Workspace */}
+          {/* Query Workspace */}
           <div className="mt-10">
             <div className="mb-5">
               <h2 className="text-lg font-semibold text-white">
@@ -335,7 +443,6 @@ function App() {
             </div>
 
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-              {/* Natural Language Input */}
               <div className="rounded-2xl border border-white/[0.07] bg-[#101522] p-5">
                 <div className="mb-4 flex items-center gap-2">
                   <Sparkles size={17} className="text-violet-400" />
@@ -448,12 +555,218 @@ function App() {
             </div>
           </div>
 
-          {/* Error Message */}
+          {/* Error */}
           {error && (
             <div className="mt-6 rounded-xl border border-red-400/20 bg-red-400/10 p-4 text-sm text-red-300">
               {error}
             </div>
           )}
+
+          {/* Dynamic Analytics Visualization */}
+          <div className="mt-10">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <BarChart3 size={19} className="text-violet-400" />
+
+                  <h2 className="text-lg font-semibold text-white">
+                    Data Visualization
+                  </h2>
+                </div>
+
+                <p className="mt-1 text-xs text-slate-500">
+                  Automatically visualize your query results.
+                </p>
+              </div>
+
+              {chartAvailable && (
+                <select
+                  value={chartType}
+                  onChange={(e) =>
+                    setChartType(e.target.value as ChartType)
+                  }
+                  className={chartSelectClass}
+                >
+                  <option value="auto">Auto select</option>
+                  <option value="bar">Bar chart</option>
+                  <option value="line">Line chart</option>
+                  <option value="pie">Pie chart</option>
+                </select>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-white/[0.07] bg-[#101522] p-5">
+              {!sql || loading ? (
+                <div className="flex min-h-[280px] flex-col items-center justify-center text-center">
+                  <BarChart3 size={35} className="mb-3 text-violet-400/60" />
+
+                  <p className="text-sm font-medium text-slate-300">
+                    Your chart will appear here
+                  </p>
+
+                  <p className="mt-2 text-xs text-slate-500">
+                    Run a query to generate a visualization.
+                  </p>
+                </div>
+              ) : !chartAvailable ? (
+                <div className="flex min-h-[280px] items-center justify-center text-center text-sm text-slate-500">
+                  This result does not contain a suitable category and numeric
+                  column combination for chart generation.
+                </div>
+              ) : activeChartType === "auto" ? (
+                <div className="flex min-h-[280px] items-center justify-center text-sm text-slate-500">
+                  Automatic chart selection is unavailable for these results.
+                  Try another chart type.
+                </div>
+              ) : (
+                <>
+                  <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold text-slate-200">
+                        {activeChartType === "bar"
+                          ? "Bar Chart"
+                          : activeChartType === "line"
+                            ? "Trend Analysis"
+                            : "Distribution Analysis"}
+                      </h3>
+
+                      <p className="mt-1 text-xs text-slate-500">
+                        {valueColumn} by {categoryColumn}
+                      </p>
+                    </div>
+
+                    <span className="rounded-lg bg-violet-500/10 px-3 py-2 text-[10px] text-violet-300">
+                      {results.length} data points
+                    </span>
+                  </div>
+
+                  <div className="h-[320px] w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      {activeChartType === "bar" ? (
+                        <BarChart
+                          data={chartData}
+                          margin={{ top: 10, right: 20, left: 0, bottom: 45 }}
+                        >
+                          <CartesianGrid
+                            strokeDasharray="3 3"
+                            stroke="#263044"
+                          />
+
+                          <XAxis
+                            dataKey={categoryColumn}
+                            stroke="#64748b"
+                            tick={{ fill: "#94a3b8", fontSize: 10 }}
+                            angle={-25}
+                            textAnchor="end"
+                            interval={0}
+                          />
+
+                          <YAxis
+                            stroke="#64748b"
+                            tick={{ fill: "#94a3b8", fontSize: 10 }}
+                          />
+
+                          <Tooltip
+                            contentStyle={{
+                              backgroundColor: "#101522",
+                              border: "1px solid #37305a",
+                              borderRadius: "10px",
+                              color: "#e2e8f0",
+                            }}
+                          />
+
+                          <Legend />
+
+                          <Bar
+                            dataKey={valueColumn}
+                            fill="#8b5cf6"
+                            radius={[5, 5, 0, 0]}
+                          />
+                        </BarChart>
+                      ) : activeChartType === "line" ? (
+                        <LineChart
+                          data={chartData}
+                          margin={{ top: 10, right: 20, left: 0, bottom: 45 }}
+                        >
+                          <CartesianGrid
+                            strokeDasharray="3 3"
+                            stroke="#263044"
+                          />
+
+                          <XAxis
+                            dataKey={categoryColumn}
+                            stroke="#64748b"
+                            tick={{ fill: "#94a3b8", fontSize: 10 }}
+                            angle={-25}
+                            textAnchor="end"
+                          />
+
+                          <YAxis
+                            stroke="#64748b"
+                            tick={{ fill: "#94a3b8", fontSize: 10 }}
+                          />
+
+                          <Tooltip
+                            contentStyle={{
+                              backgroundColor: "#101522",
+                              border: "1px solid #37305a",
+                              borderRadius: "10px",
+                              color: "#e2e8f0",
+                            }}
+                          />
+
+                          <Legend />
+
+                          <Line
+                            type="monotone"
+                            dataKey={valueColumn}
+                            stroke="#8b5cf6"
+                            strokeWidth={3}
+                            dot={{ fill: "#8b5cf6", r: 4 }}
+                            activeDot={{ r: 7 }}
+                          />
+                        </LineChart>
+                      ) : (
+                        <PieChart>
+                          <Pie
+                            data={chartData}
+                            dataKey={valueColumn}
+                            nameKey={categoryColumn}
+                            cx="50%"
+                            cy="50%"
+                            outerRadius={110}
+                            innerRadius={55}
+                            paddingAngle={3}
+                            label={({ name, percent }) =>
+                              `${String(name)} (${((percent ?? 0) * 100).toFixed(1)}%)`
+                            }
+                          >
+                            {chartData.map((_, index) => (
+                              <Cell
+                                key={`cell-${index}`}
+                                fill={chartColors[index % chartColors.length]}
+                              />
+                            ))}
+                          </Pie>
+
+                          <Tooltip
+                            contentStyle={{
+                              backgroundColor: "#101522",
+                              border: "1px solid #37305a",
+                              borderRadius: "10px",
+                              color: "#e2e8f0",
+                            }}
+                          />
+
+                          <Legend />
+                        </PieChart>
+                      )}
+                    </ResponsiveContainer>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
 
           {/* Query Results */}
           <div className="mt-10">
@@ -545,7 +858,6 @@ function App() {
               )}
             </div>
 
-            {/* Pagination Information */}
             {pagination && (
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                 <span>
